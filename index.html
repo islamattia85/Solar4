@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#020617" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Solar Studio · Cork</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,800&family=JetBrains+Mono:wght@400;500;600&family=Bricolage+Grotesque:wght@400;500;600&display=swap" rel="stylesheet">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+<style>
+  html, body { background: #020617; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Bricolage Grotesque', system-ui, sans-serif; }
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; }
+  * { -webkit-tap-highlight-color: transparent; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel" data-presets="env,react">
+const { useState, useEffect, useMemo } = React;
+
+// ========== ICONS (inline SVG) ==========
+const Icon = ({ d, className = "w-5 h-5", strokeWidth = 2 }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+    {d}
+  </svg>
+);
+const Sun     = (p) => <Icon {...p} d={<><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></>} />;
+const Battery = (p) => <Icon {...p} d={<><rect x="2" y="7" width="16" height="10" rx="2"/><line x1="22" y1="11" x2="22" y2="13"/><line x1="6" y1="11" x2="6" y2="13"/><line x1="10" y1="11" x2="10" y2="13"/></>} />;
+const Zap     = (p) => <Icon {...p} d={<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>} />;
+const Home    = (p) => <Icon {...p} d={<><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></>} />;
+const Sliders = (p) => <Icon {...p} d={<><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></>} />;
+const GitCompare = (p) => <Icon {...p} d={<><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></>} />;
+const Plus    = (p) => <Icon {...p} d={<><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>} />;
+const Trash2  = (p) => <Icon {...p} d={<><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>} />;
+const Edit3   = (p) => <Icon {...p} d={<><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></>} />;
+const Check   = (p) => <Icon {...p} d={<polyline points="20 6 9 17 4 12"/>} />;
+const X       = (p) => <Icon {...p} d={<><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>} />;
+const Info    = (p) => <Icon {...p} d={<><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></>} />;
+
+// ========== CONSTANTS ==========
+const PERIODS = [
+  { name: 'Jan–Feb', days: 59, gen: 0.85 },
+  { name: 'Mar–Apr', days: 61, gen: 2.30 },
+  { name: 'May–Jun', days: 61, gen: 3.65 },
+  { name: 'Jul–Aug', days: 62, gen: 3.24 },
+  { name: 'Sep–Oct', days: 61, gen: 1.93 },
+  { name: 'Nov–Dec', days: 61, gen: 0.63 },
+];
+
+// PDF reference values from your South West Solar proposal
+const PDF_REF = {
+  consumption: [932, 847, 676, 632, 727, 909],   // 4,723 kWh/yr
+  generation:  [283, 792, 1257, 1132, 663, 216], // 4,343 kWh/yr
+  imported:    [659, 204, 5, 1, 167, 698],       // 1,734 kWh/yr
+  exported:    [0, 112, 548, 469, 76, 0],        // 1,205 kWh/yr
+  savings:     [113, 286, 278, 260, 245, 87],    // €1,269 first year (PDF reports €1,113)
+  systemCost: 9450,
+  pdfBenefit: 1113,
+  pdfPaybackYears: 6.83,
+};
+
+const DEFAULT_TARIFFS = [
+  { id: 't_eiev',  name: 'Electric Ireland EV Boost (3-rate)', day: 41.77, night: 19.50, ev:  5.99, fit: 25.00, standing: 283.00 },
+  { id: 't_pdf',   name: 'SSE Airtricity 24hr Standard (PDF)', day: 41.00, night: 41.00, ev: 41.00, fit: 20.00, standing: 263.88 },
+  { id: 't_bge',   name: 'Bord Gáis Energy EV Boost',          day: 40.00, night: 18.00, ev:  7.50, fit: 21.00, standing: 290 },
+  { id: 't_energ', name: 'Energia Smart Data EV',              day: 38.50, night: 16.50, ev:  8.00, fit: 20.00, standing: 280 },
+  { id: 't_pin',   name: 'Pinergy Smart EV',                   day: 39.00, night: 17.00, ev:  8.50, fit: 20.00, standing: 310 },
+  { id: 't_flat',  name: 'Generic flat rate',                  day: 38.00, night: 38.00, ev: 38.00, fit: 18.00, standing: 280 },
+];
+
+const DEFAULT_STATE = {
+  panels: 12, wattsPerPanel: 470, losses: 0,
+  batteryNameplate: 10, dod: 0.90, efficiency: 0.90,
+  chargeRate: 5, evHours: 3,
+  dayPct: 0.55, nightPct: 0.40, evPct: 0.05,
+  strategy: 'self-consumption', gridChargeAtNight: true,
+  selectedTariffId: 't_eiev', tariffs: DEFAULT_TARIFFS,
+  consumption: [932, 847, 676, 632, 727, 909],
+  generationOverride: [null, null, null, null, null, null],
+  systemCost: 9450,
+  scenarios: [
+    { name: 'PDF',      panels: 12, wattsPerPanel: 470, batteryNameplate: 10, tariffId: 't_pdf',  strategy: 'self-consumption', gridChargeAtNight: false },
+    { name: '15kWh',    panels: 12, wattsPerPanel: 470, batteryNameplate: 15, tariffId: 't_pdf',  strategy: 'self-consumption', gridChargeAtNight: false },
+    { name: 'EV+Arb',   panels: 12, wattsPerPanel: 470, batteryNameplate: 15, tariffId: 't_eiev', strategy: 'arbitrage',         gridChargeAtNight: true },
+    { name: 'Big',      panels: 16, wattsPerPanel: 470, batteryNameplate: 20, tariffId: 't_eiev', strategy: 'arbitrage',         gridChargeAtNight: true },
+  ],
+};
+
+// ========== DISPATCH (3-rate: Day / Night / EV window) ==========
+// Charging fills from EV rate first (capped by 3h × charge rate), falls back to night rate.
+// Discharging covers day → night first. Leftover battery energy may cover EV load.
+function dispatchDay({ dayCons, nightCons, evCons, generation, usable, efficiency,
+                       strategy, gridChargeAtNight, chargeRate, evHours }) {
+  const evWindowCapacity = Math.min(usable, chargeRate * evHours);
+
+  let solarDirect;
+  if (strategy === 'arbitrage') {
+    solarDirect = Math.min(generation, Math.max(0, dayCons - usable * efficiency));
+  } else {
+    solarDirect = Math.min(dayCons, generation);
+  }
+  const solarExcess = generation - solarDirect;
+  const solarToBattery = strategy === 'arbitrage' ? 0 : Math.min(solarExcess, usable);
+  const exported = solarExcess - solarToBattery;
+
+  const dayDeficit = Math.max(0, dayCons - solarDirect);
+  // Target battery throughput = day deficit + night cons (EV cons comes from grid — cheapest)
+  const neededIn = (dayDeficit + nightCons) / efficiency;
+
+  let gridNeed;
+  if (strategy === 'arbitrage') {
+    gridNeed = neededIn;
+  } else if (gridChargeAtNight) {
+    gridNeed = Math.max(0, neededIn - solarToBattery);
+  } else {
+    gridNeed = 0;
+  }
+
+  // EV-rate charge first (cheapest), capped by remaining room and EV window capacity
+  const evCharge = Math.max(0, Math.min(
+    Math.min(usable - solarToBattery, evWindowCapacity),
+    gridNeed
+  ));
+  // Night-rate charge fallback for whatever doesn't fit in the EV window
+  const nightCharge = Math.max(0, Math.min(
+    usable - solarToBattery - evCharge,
+    gridNeed - evCharge
+  ));
+
+  const totalStored = solarToBattery + evCharge + nightCharge;
+  const batteryDelivered = totalStored * efficiency;
+  const battCoversDay = Math.min(dayDeficit, batteryDelivered);
+  const battCoversNight = Math.min(nightCons, batteryDelivered - battCoversDay);
+  // Leftover battery energy can cover EV-window load (only happens with solar surplus)
+  const battCoversEv = Math.min(evCons, Math.max(0, batteryDelivered - battCoversDay - battCoversNight));
+
+  return {
+    solarDirect, solarToBattery, exported, evCharge, nightCharge, batteryDelivered,
+    gridDayImport: dayDeficit - battCoversDay,
+    gridNightImportHome: nightCons - battCoversNight,
+    gridEvImportHome: evCons - battCoversEv,
+    gridNightImportBatt: nightCharge,
+    gridEvImportBatt: evCharge,
+  };
+}
+
+function computePeriod(period, idx, state, tariff) {
+  const kwp = state.panels * state.wattsPerPanel / 1000;
+  const usable = state.batteryNameplate * state.dod;
+  const consumption = state.consumption[idx];
+  const dailyCons = consumption / period.days;
+  const dailyGen = state.generationOverride[idx] != null ? state.generationOverride[idx] : (period.gen * kwp * (1 - state.losses));
+
+  const d = dispatchDay({
+    dayCons: dailyCons * state.dayPct,
+    nightCons: dailyCons * state.nightPct,
+    evCons: dailyCons * state.evPct,
+    generation: dailyGen, usable, efficiency: state.efficiency,
+    strategy: state.strategy, gridChargeAtNight: state.gridChargeAtNight,
+    chargeRate: state.chargeRate, evHours: state.evHours,
+  });
+
+  const days = period.days;
+  const gridDayImport = d.gridDayImport * days;
+  const gridNightImportHome = d.gridNightImportHome * days;
+  const gridEvImportHome = d.gridEvImportHome * days;
+  const gridNightImportBatt = d.gridNightImportBatt * days;
+  const gridEvImportBatt = d.gridEvImportBatt * days;
+  const exported = d.exported * days;
+
+  const cost = {
+    day: gridDayImport * tariff.day / 100,
+    nightHome: gridNightImportHome * tariff.night / 100,
+    evHome: gridEvImportHome * tariff.ev / 100,
+    nightBatt: gridNightImportBatt * tariff.night / 100,
+    evBatt: gridEvImportBatt * tariff.ev / 100,
+    standing: tariff.standing * days / 365,
+    export: -exported * tariff.fit / 100,
+  };
+  const netCost = cost.day + cost.nightHome + cost.evHome + cost.nightBatt + cost.evBatt + cost.standing + cost.export;
+  const baseline = consumption * state.dayPct * tariff.day / 100
+                 + consumption * state.nightPct * tariff.night / 100
+                 + consumption * state.evPct * tariff.ev / 100
+                 + tariff.standing * days / 365;
+
+  return {
+    name: period.name, days, consumption, dailyGen,
+    generation: dailyGen * days,
+    gridDayImport, gridNightImportHome, gridEvImportHome,
+    gridNightImportBatt, gridEvImportBatt, exported,
+    cost, netCost, baseline, savings: baseline - netCost,
+  };
+}
+
+// FIXED v2: Compare scenarios now use the SAME bimonthly consumption profile and
+// generation profile as the Simulation sheet. Previously Compare used flat annual
+// averages (annualKwh/365), which produced different answers than Simulation for
+// the same setup. Now they're guaranteed consistent.
+function computeScenario(s, tariff, state) {
+  let kwp = s.panels * s.wattsPerPanel / 1000;
+  const usable = s.batteryNameplate * state.dod;
+  let totalNet = 0;
+  let totalBaseline = 0;
+  let totalGen = 0;
+  let totalExported = 0;
+
+  PERIODS.forEach((period, idx) => {
+    const consumption = state.consumption[idx];
+    const dailyCons = consumption / period.days;
+    // Use Simulation's override if present, else Cork profile × this scenario's kWp
+    const userOverride = state.generationOverride[idx];
+    const dailyGen = userOverride != null
+      ? (userOverride / (state.panels * state.wattsPerPanel / 1000)) * kwp  // scale to this scenario's kWp
+      : period.gen * kwp * (1 - state.losses);
+
+    const d = dispatchDay({
+      dayCons: dailyCons * state.dayPct,
+      nightCons: dailyCons * state.nightPct,
+      evCons: dailyCons * state.evPct,
+      generation: dailyGen,
+      usable,
+      efficiency: state.efficiency,
+      strategy: s.strategy,
+      gridChargeAtNight: s.gridChargeAtNight,
+      chargeRate: state.chargeRate,
+      evHours: state.evHours,
+    });
+
+    const days = period.days;
+    const gridDay = d.gridDayImport * days;
+    const gridNightHome = d.gridNightImportHome * days;
+    const gridEvHome = d.gridEvImportHome * days;
+    const gridNightBatt = d.gridNightImportBatt * days;
+    const gridEvBatt = d.gridEvImportBatt * days;
+    const exported = d.exported * days;
+
+    const periodNet = gridDay * tariff.day / 100
+                    + gridNightHome * tariff.night / 100
+                    + gridEvHome * tariff.ev / 100
+                    + gridNightBatt * tariff.night / 100
+                    + gridEvBatt * tariff.ev / 100
+                    + tariff.standing * days / 365
+                    - exported * tariff.fit / 100;
+    const periodBaseline = consumption * state.dayPct * tariff.day / 100
+                         + consumption * state.nightPct * tariff.night / 100
+                         + consumption * state.evPct * tariff.ev / 100
+                         + tariff.standing * days / 365;
+
+    totalNet += periodNet;
+    totalBaseline += periodBaseline;
+    totalGen += dailyGen * days;
+    totalExported += exported;
+  });
+
+  return {
+    kwp,
+    annualGen: totalGen,
+    exported: totalExported,
+    netCost: totalNet,
+    baseline: totalBaseline,
+    savings: totalBaseline - totalNet,
+  };
+}
+
+const eur = (n) => (n < 0 ? '−' : '') + '€' + Math.abs(n).toLocaleString('en-IE', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const kwh = (n) => Math.round(n).toLocaleString('en-IE') + ' kWh';
+
+const display = "'Fraunces', Georgia, serif";
+const mono = "'JetBrains Mono', ui-monospace, monospace";
+
+const STORAGE_KEY = 'pv-solar-studio-v4';
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+  } catch {}
+  return DEFAULT_STATE;
+}
+
+function App() {
+  const [state, setState] = useState(loadState);
+  const [tab, setTab] = useState('home');
+  const [editingPeriod, setEditingPeriod] = useState(null);
+  const [editingScenario, setEditingScenario] = useState(null);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+  }, [state]);
+
+  const tariff = state.tariffs.find(t => t.id === state.selectedTariffId) || state.tariffs[0];
+  const periodResults = useMemo(() => PERIODS.map((p, i) => computePeriod(p, i, state, tariff)), [state, tariff]);
+  const totals = useMemo(() => periodResults.reduce((a, p) => ({
+    consumption: a.consumption + p.consumption,
+    generation: a.generation + p.generation,
+    exported: a.exported + p.exported,
+    gridImport: a.gridImport + p.gridDayImport + p.gridNightImportHome + p.gridEvImportHome + p.gridNightImportBatt + p.gridEvImportBatt,
+    netCost: a.netCost + p.netCost,
+    baseline: a.baseline + p.baseline,
+  }), { consumption: 0, generation: 0, exported: 0, gridImport: 0, netCost: 0, baseline: 0 }), [periodResults]);
+
+  const annualSavings = totals.baseline - totals.netCost;
+  const savingsPct = totals.baseline > 0 ? annualSavings / totals.baseline : 0;
+  const kwp = state.panels * state.wattsPerPanel / 1000;
+  // 3-rate arbitrage indicators: Day-EV/η is primary, FIT-EV/η is secondary
+  const arbCheck1 = tariff.day - tariff.ev / state.efficiency;
+  const arbCheck2 = tariff.fit - tariff.ev / state.efficiency;
+  const arbCheck3 = tariff.day - tariff.night / state.efficiency;
+  const pctSum = (state.dayPct || 0) + (state.nightPct || 0) + (state.evPct || 0);
+
+  const update = (patch) => setState(s => ({ ...s, ...patch }));
+  const updateConsumption = (i, v) => setState(s => { const c = [...s.consumption]; c[i] = v; return { ...s, consumption: c }; });
+  const updateGenOverride = (i, v) => setState(s => { const g = [...s.generationOverride]; g[i] = v; return { ...s, generationOverride: g }; });
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 pb-24">
+      <div className="fixed inset-0 pointer-events-none">
+        <div className="absolute top-0 left-0 right-0 h-96 bg-gradient-to-b from-amber-500/5 via-transparent to-transparent" />
+        <div className="absolute top-20 right-0 w-64 h-64 bg-amber-500/10 rounded-full blur-3xl" />
+      </div>
+
+      <div className="relative max-w-md mx-auto px-5 pt-10">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <div className="text-xs uppercase tracking-[0.2em] text-amber-400/80 font-medium">Solar Studio · v4</div>
+            <h1 className="text-2xl mt-1" style={{ fontFamily: display, fontWeight: 600 }}>3-rate model</h1>
+          </div>
+          <div className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-300 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+            <Sun className="w-6 h-6 text-slate-900" strokeWidth={2.5} />
+          </div>
+        </div>
+
+        {tab === 'home' && <HomeScreen state={state} tariff={tariff} totals={totals} annualSavings={annualSavings} savingsPct={savingsPct} kwp={kwp} periodResults={periodResults} arbCheck1={arbCheck1} arbCheck2={arbCheck2} onEditPeriod={setEditingPeriod} />}
+        {tab === 'setup' && <SetupScreen state={state} update={update} arbCheck1={arbCheck1} arbCheck2={arbCheck2} arbCheck3={arbCheck3} pctSum={pctSum} />}
+        {tab === 'compare' && <CompareScreen state={state} setEditingScenario={setEditingScenario} />}
+      </div>
+
+      <nav className="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur border-t border-slate-800" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="max-w-md mx-auto flex">
+          {[
+            { id: 'home',    Icon: Home,       label: 'Home' },
+            { id: 'setup',   Icon: Sliders,    label: 'Setup' },
+            { id: 'compare', Icon: GitCompare, label: 'Compare' },
+          ].map(({ id, Icon: Ic, label }) => (
+            <button key={id} onClick={() => setTab(id)} className={`flex-1 py-3 flex flex-col items-center gap-1 transition-colors ${tab === id ? 'text-amber-400' : 'text-slate-500'}`}>
+              <Ic className="w-5 h-5" strokeWidth={tab === id ? 2.5 : 2} />
+              <span className="text-[10px] uppercase tracking-wider font-medium">{label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {editingPeriod !== null && (
+        <PeriodEditor idx={editingPeriod} period={PERIODS[editingPeriod]}
+          consumption={state.consumption[editingPeriod]} override={state.generationOverride[editingPeriod]}
+          kwp={kwp} losses={state.losses}
+          onSaveConsumption={(v) => updateConsumption(editingPeriod, v)}
+          onSaveOverride={(v) => updateGenOverride(editingPeriod, v)}
+          onClose={() => setEditingPeriod(null)} />
+      )}
+
+      {editingScenario !== null && (
+        <ScenarioEditor scenario={state.scenarios[editingScenario]} tariffs={state.tariffs}
+          onSave={(patch) => setState(s => { const sc = [...s.scenarios]; sc[editingScenario] = { ...sc[editingScenario], ...patch }; return { ...s, scenarios: sc }; })}
+          onClose={() => setEditingScenario(null)} />
+      )}
+    </div>
+  );
+}
+
+function HomeScreen({ state, tariff, totals, annualSavings, savingsPct, kwp, periodResults, arbCheck1, arbCheck2, onEditPeriod }) {
+  const isArb = state.strategy === 'arbitrage';
+  const monthsAvg = annualSavings / 12;
+  const paybackYears = annualSavings > 0 ? (state.systemCost || 0) / annualSavings : null;
+
+  return (
+    <div className="space-y-5">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-amber-500/20 via-amber-600/10 to-slate-900 border border-amber-500/20 p-6">
+        <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full bg-amber-500/10 blur-2xl" />
+        <div className="relative">
+          <div className="text-xs uppercase tracking-[0.2em] text-amber-400/80 font-medium">Annual benefit</div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <div className="text-5xl font-semibold tracking-tight" style={{ fontFamily: display }}>{eur(annualSavings)}</div>
+            <div className={`text-sm font-medium px-2 py-0.5 rounded-full ${savingsPct >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}`}>
+              {savingsPct >= 0 ? '+' : ''}{Math.min(100, savingsPct * 100).toFixed(0)}%
+            </div>
+          </div>
+          <div className="mt-1 text-sm text-slate-400">≈ {eur(monthsAvg)}/month · vs. baseline {eur(totals.baseline)}/yr</div>
+          <div className="mt-5 grid grid-cols-3 gap-3">
+            <Stat label="System" value={kwp.toFixed(2) + ' kWp'} />
+            <Stat label="Battery" value={state.batteryNameplate + ' kWh'} />
+            <Stat label="Payback" value={paybackYears ? paybackYears.toFixed(1) + ' yr' : '—'} small />
+          </div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="flex items-center justify-between mb-4">
+          <div className="text-sm font-medium text-slate-300">Annual Energy Balance</div>
+          <Zap className="w-4 h-4 text-amber-400" />
+        </div>
+        <div className="space-y-3">
+          <FlowBar label="You consumed"      value={totals.consumption} max={totals.consumption + totals.generation} color="bg-slate-500" />
+          <FlowBar label="Solar generated"   value={totals.generation}  max={totals.consumption + totals.generation} color="bg-amber-500" />
+          <FlowBar label="Exported to grid"  value={totals.exported}    max={totals.consumption + totals.generation} color="bg-emerald-500" />
+          <FlowBar label="Imported from grid" value={totals.gridImport} max={totals.consumption + totals.generation} color="bg-rose-500" />
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+        <div className="flex items-center justify-between mb-3">
+          <div className="text-sm font-medium text-slate-300">Active Tariff</div>
+          <div className="text-xs text-slate-500">tap Setup to change</div>
+        </div>
+        <div className="text-lg" style={{ fontFamily: display, fontWeight: 600 }}>{tariff.name}</div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+          <RatePill label="Day"    value={tariff.day}   color="text-amber-300" />
+          <RatePill label="Night"  value={tariff.night} color="text-blue-300" />
+          <RatePill label="Export" value={tariff.fit}   color="text-emerald-300" />
+        </div>
+        {(arbCheck1 > 0 || arbCheck2 > 0) && (
+          <div className="mt-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex gap-2">
+            <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-200/80">
+              Arbitrage looks profitable on this tariff: cycling 1 kWh through battery saves {arbCheck1.toFixed(1)}c vs. day-rate import.
+              {arbCheck2 > 0 && ` Exporting solar beats self-use by ${arbCheck2.toFixed(1)}c/kWh.`}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-lg" style={{ fontFamily: display, fontWeight: 600 }}>Bimonthly Breakdown</h2>
+          <div className="text-xs text-slate-500">tap to edit</div>
+        </div>
+        <div className="space-y-2">
+          {periodResults.map((p, i) => (
+            <button key={i} onClick={() => onEditPeriod(i)} className="w-full text-left rounded-2xl bg-slate-900/80 border border-slate-800 p-4 active:border-amber-500/30 transition-colors">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium text-slate-200">{p.name}</div>
+                  <div className="text-xs text-slate-500 mt-0.5" style={{ fontFamily: mono }}>
+                    {Math.round(p.consumption)} use · {Math.round(p.generation)} gen
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className={`text-lg font-semibold ${p.savings >= 0 ? 'text-emerald-300' : 'text-rose-300'}`} style={{ fontFamily: mono }}>
+                    {p.savings >= 0 ? '+' : ''}{eur(p.savings)}
+                  </div>
+                  <div className="text-[10px] text-slate-500 uppercase tracking-wider mt-0.5">savings</div>
+                </div>
+              </div>
+              <div className="mt-3 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div className={p.savings >= 0 ? 'h-full bg-gradient-to-r from-amber-500 to-emerald-400' : 'h-full bg-rose-500'}
+                  style={{ width: `${Math.min(100, Math.max(0, (p.savings / p.baseline) * 100))}%` }} />
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SetupScreen({ state, update, arbCheck1, arbCheck2, arbCheck3, pctSum }) {
+  const [editingTariffId, setEditingTariffId] = useState(null);
+  const kwp = state.panels * state.wattsPerPanel / 1000;
+  const usable = state.batteryNameplate * state.dod;
+
+  const addTariff = () => {
+    const id = 't' + Date.now();
+    update({ tariffs: [...state.tariffs, { id, name: 'New Tariff', day: 30, night: 15, ev: 8, fit: 20, standing: 280 }], selectedTariffId: id });
+    setEditingTariffId(id);
+  };
+  const saveTariff = (id, patch) => update({ tariffs: state.tariffs.map(t => t.id === id ? { ...t, ...patch } : t) });
+  const deleteTariff = (id) => {
+    if (state.tariffs.length <= 1) return;
+    const remaining = state.tariffs.filter(t => t.id !== id);
+    update({ tariffs: remaining, selectedTariffId: state.selectedTariffId === id ? remaining[0].id : state.selectedTariffId });
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card title="Dispatch Strategy">
+        <div className="grid grid-cols-2 gap-2">
+          <StrategyButton active={state.strategy === 'self-consumption'} onClick={() => update({ strategy: 'self-consumption' })} title="Self-consume" desc="Solar serves home first" />
+          <StrategyButton active={state.strategy === 'arbitrage'}        onClick={() => update({ strategy: 'arbitrage' })}        title="Arbitrage"    desc="Buy cheap, sell high" />
+        </div>
+        {state.strategy === 'self-consumption' && (
+          <Toggle label="Top up battery from night rate" value={state.gridChargeAtNight} onChange={(v) => update({ gridChargeAtNight: v })} />
+        )}
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl bg-slate-800/50 p-2">
+            <div className="text-[9px] uppercase tracking-wider text-slate-500">Day−EV/η</div>
+            <div className={`mt-1 text-sm font-semibold ${arbCheck1 > 0 ? 'text-emerald-300' : 'text-rose-300'}`} style={{ fontFamily: mono }}>
+              {arbCheck1 >= 0 ? '+' : ''}{arbCheck1.toFixed(1)}c
+            </div>
+          </div>
+          <div className="rounded-xl bg-slate-800/50 p-2">
+            <div className="text-[9px] uppercase tracking-wider text-slate-500">FIT−EV/η</div>
+            <div className={`mt-1 text-sm font-semibold ${arbCheck2 > 0 ? 'text-emerald-300' : 'text-rose-300'}`} style={{ fontFamily: mono }}>
+              {arbCheck2 >= 0 ? '+' : ''}{arbCheck2.toFixed(1)}c
+            </div>
+          </div>
+          <div className="rounded-xl bg-slate-800/50 p-2">
+            <div className="text-[9px] uppercase tracking-wider text-slate-500">Day−Night/η</div>
+            <div className={`mt-1 text-sm font-semibold ${arbCheck3 > 0 ? 'text-emerald-300' : 'text-rose-300'}`} style={{ fontFamily: mono }}>
+              {arbCheck3 >= 0 ? '+' : ''}{arbCheck3.toFixed(1)}c
+            </div>
+          </div>
+        </div>
+        <div className="mt-2 text-[10px] text-slate-500 italic">Positive = profitable to cycle battery. EV is primary charge path (cheapest); Night is fallback when EV window fills.</div>
+      </Card>
+
+      <Card title="PV System" Icon={Sun}>
+        <NumberRow label="Number of panels" value={state.panels}        onChange={v => update({ panels: v })} />
+        <NumberRow label="Watts per panel"  value={state.wattsPerPanel} onChange={v => update({ wattsPerPanel: v })} suffix="W" />
+        <NumberRow label="Losses & soiling" value={Math.round(state.losses * 100)} onChange={v => update({ losses: v / 100 })} suffix="%" />
+        <Readout label="Total system" value={kwp.toFixed(2) + ' kWp'} />
+      </Card>
+
+      <Card title="Battery & Charger" Icon={Battery}>
+        <NumberRow label="Nameplate capacity"   value={state.batteryNameplate} onChange={v => update({ batteryNameplate: v })} suffix="kWh" step={0.5} />
+        <NumberRow label="Depth of discharge"   value={Math.round(state.dod * 100)} onChange={v => update({ dod: v / 100 })} suffix="%" />
+        <NumberRow label="Round-trip efficiency" value={Math.round(state.efficiency * 100)} onChange={v => update({ efficiency: v / 100 })} suffix="%" />
+        <NumberRow label="Inverter charge rate"  value={state.chargeRate} onChange={v => update({ chargeRate: v })} suffix="kW" step={0.5} />
+        <NumberRow label="EV window duration"    value={state.evHours} onChange={v => update({ evHours: v })} suffix="h" step={0.5} />
+        <Readout label="Usable per cycle" value={usable.toFixed(2) + ' kWh'} />
+        <Readout label="Max EV-window charge" value={Math.min(usable, state.chargeRate * state.evHours).toFixed(1) + ' kWh'} />
+      </Card>
+
+      <Card title="Consumption Profile (3 windows)">
+        <div className="text-xs text-slate-400 mb-3">Split your daily use across three tariff windows — must sum to 100%.</div>
+        <div className="space-y-3">
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="w-16 text-xs text-slate-400">Day</div>
+              <input type="range" min="0" max="100" step="5" value={Math.round(state.dayPct * 100)}
+                onChange={e => update({ dayPct: parseInt(e.target.value) / 100 })} className="flex-1 accent-amber-500" />
+              <div className="w-12 text-right font-semibold text-amber-300" style={{ fontFamily: mono }}>{Math.round(state.dayPct * 100)}%</div>
+            </div>
+            <div className="text-[10px] text-slate-500 pl-16">08:00 – 23:00 · 15 hours</div>
+          </div>
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="w-16 text-xs text-slate-400">Night</div>
+              <input type="range" min="0" max="100" step="5" value={Math.round(state.nightPct * 100)}
+                onChange={e => update({ nightPct: parseInt(e.target.value) / 100 })} className="flex-1 accent-amber-500" />
+              <div className="w-12 text-right font-semibold text-amber-300" style={{ fontFamily: mono }}>{Math.round(state.nightPct * 100)}%</div>
+            </div>
+            <div className="text-[10px] text-slate-500 pl-16">23:00 – 02:00 & 05:00 – 08:00 · 6 hours</div>
+          </div>
+          <div>
+            <div className="flex items-center gap-3">
+              <div className="w-16 text-xs text-slate-400">EV boost</div>
+              <input type="range" min="0" max="100" step="5" value={Math.round(state.evPct * 100)}
+                onChange={e => update({ evPct: parseInt(e.target.value) / 100 })} className="flex-1 accent-amber-500" />
+              <div className="w-12 text-right font-semibold text-amber-300" style={{ fontFamily: mono }}>{Math.round(state.evPct * 100)}%</div>
+            </div>
+            <div className="text-[10px] text-slate-500 pl-16">02:00 – 05:00 · 3 hours · bump up if you charge an EV</div>
+          </div>
+          <div className={`mt-3 pt-3 border-t border-slate-800 flex items-center justify-between ${Math.abs(pctSum - 1) < 0.001 ? 'text-emerald-300' : 'text-rose-300'}`}>
+            <div className="text-xs uppercase tracking-wider">Total</div>
+            <div className="text-lg font-semibold" style={{ fontFamily: mono }}>{Math.round(pctSum * 100)}%</div>
+          </div>
+          {Math.abs(pctSum - 1) > 0.001 && (
+            <div className="text-[10px] text-rose-400 italic">Total must equal 100% — adjust the sliders.</div>
+          )}
+        </div>
+      </Card>
+
+      <Card title="Tariffs" Icon={Zap}>
+        <div className="space-y-2">
+          {state.tariffs.map(t => (
+            <div key={t.id} className={`rounded-xl border transition-colors ${state.selectedTariffId === t.id ? 'border-amber-500/50 bg-amber-500/5' : 'border-slate-800 bg-slate-800/30'}`}>
+              {editingTariffId === t.id ? (
+                <TariffEditor tariff={t} onSave={(patch) => { saveTariff(t.id, patch); setEditingTariffId(null); }}
+                  onCancel={() => setEditingTariffId(null)}
+                  onDelete={state.tariffs.length > 1 ? () => { deleteTariff(t.id); setEditingTariffId(null); } : null} />
+              ) : (
+                <button onClick={() => update({ selectedTariffId: t.id })} className="w-full text-left p-3">
+                  <div className="flex items-center justify-between">
+                    <div className="font-medium text-sm text-slate-200 flex-1 pr-2">{t.name}</div>
+                    <span onClick={(e) => { e.stopPropagation(); setEditingTariffId(t.id); }} className="p-1.5 rounded-lg hover:bg-slate-700/50">
+                      <Edit3 className="w-3.5 h-3.5 text-slate-400" />
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex gap-2 text-xs text-slate-400 flex-wrap" style={{ fontFamily: mono }}>
+                    <span>D {t.day.toFixed(1)}</span>
+                    <span>N {t.night.toFixed(1)}</span>
+                    <span>EV {(t.ev ?? t.night).toFixed(1)}</span>
+                    <span>F {t.fit.toFixed(1)}</span>
+                    <span className="ml-auto">{eur(t.standing)}/yr</span>
+                  </div>
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <button onClick={addTariff} className="mt-3 w-full py-2.5 rounded-xl border border-dashed border-slate-700 text-slate-400 text-sm active:border-amber-500/50 active:text-amber-400 transition-colors flex items-center justify-center gap-2">
+          <Plus className="w-4 h-4" /> Add tariff
+        </button>
+      </Card>
+
+      <Card title="System Cost & Payback">
+        <NumberRow label="System cost (€)" value={state.systemCost} onChange={v => update({ systemCost: v })} suffix="€" step={50} />
+        <div className="mt-3 pt-3 border-t border-slate-800 flex justify-between items-baseline">
+          <div className="text-xs uppercase tracking-wider text-slate-500">From your proposal</div>
+          <div className="text-xs text-slate-500">€9,450 (PDF)</div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function CompareScreen({ state, setEditingScenario }) {
+  const results = state.scenarios.map(s => {
+    const tariff = state.tariffs.find(t => t.id === s.tariffId) || state.tariffs[0];
+    return { scenario: s, tariff, ...computeScenario(s, tariff, state) };
+  });
+  const best = results.reduce((b, r, i) => r.savings > results[b].savings ? i : b, 0);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-2xl mb-1" style={{ fontFamily: display, fontWeight: 600 }}>Scenarios</h2>
+        <div className="text-sm text-slate-400">Compare four setups side-by-side</div>
+      </div>
+
+      <div className="space-y-3">
+        {results.map((r, i) => (
+          <button key={i} onClick={() => setEditingScenario(i)}
+            className={`w-full text-left rounded-2xl border p-4 transition-colors ${i === best ? 'bg-gradient-to-br from-amber-500/15 to-slate-900 border-amber-500/40' : 'bg-slate-900/80 border-slate-800'}`}>
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-semibold text-sm ${i === best ? 'bg-amber-500 text-slate-900' : 'bg-slate-800 text-slate-300'}`}>{r.scenario.name}</div>
+                {i === best && <div className="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">Best</div>}
+              </div>
+              <Edit3 className="w-3.5 h-3.5 text-slate-500" />
+            </div>
+            <div className="text-xs text-slate-400 mb-1" style={{ fontFamily: mono }}>{r.scenario.panels}p · {r.kwp.toFixed(1)}kWp · {r.scenario.batteryNameplate}kWh battery</div>
+            <div className="text-xs text-slate-500 mb-3 truncate">{r.tariff.name} · {r.scenario.strategy === 'arbitrage' ? 'Arbitrage' : 'Self-consume'}</div>
+            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-800">
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500">Annual benefit</div>
+                <div className={`text-xl font-semibold ${r.savings >= 0 ? 'text-emerald-300' : 'text-rose-300'}`} style={{ fontFamily: mono }}>
+                  {r.savings >= 0 ? '+' : ''}{eur(r.savings)}
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500">Payback</div>
+                <div className="text-xl font-semibold text-slate-200" style={{ fontFamily: mono }}>
+                  {r.savings > 0 && state.systemCost ? (state.systemCost / r.savings).toFixed(1) + ' yr' : '—'}
+                </div>
+              </div>
+            </div>
+          </button>
+        ))}
+      </div>
+      <div className="text-xs text-slate-500 text-center pt-2">Payback assumes €{state.systemCost?.toLocaleString() || '0'} system cost · tap any scenario to edit</div>
+    </div>
+  );
+}
+
+function PeriodEditor({ idx, period, consumption, override, kwp, losses, onSaveConsumption, onSaveOverride, onClose }) {
+  const [c, setC] = useState(consumption);
+  const [o, setO] = useState(override == null ? '' : String(override));
+  const indicative = period.gen * kwp * (1 - losses);
+  const save = () => { onSaveConsumption(Number(c) || 0); onSaveOverride(o === '' ? null : Number(o)); onClose(); };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur flex items-end sm:items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <div className="text-xs uppercase tracking-[0.2em] text-amber-400">Period</div>
+            <h3 className="text-xl mt-1" style={{ fontFamily: display, fontWeight: 600 }}>{period.name}</h3>
+          </div>
+          <button onClick={onClose} className="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center"><X className="w-4 h-4 text-slate-400" /></button>
+        </div>
+        <div className="space-y-4">
+          <div>
+            <label className="text-xs uppercase tracking-wider text-slate-500">Consumption (kWh)</label>
+            <input type="number" inputMode="decimal" value={c} onChange={(e) => setC(e.target.value)}
+              className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-lg text-amber-300 focus:outline-none focus:border-amber-500" style={{ fontFamily: mono }} />
+            <div className="text-xs text-slate-500 mt-1">From your bill, total for the {period.days}-day period</div>
+          </div>
+          <div>
+            <label className="text-xs uppercase tracking-wider text-slate-500">Daily generation override (kWh/day)</label>
+            <input type="number" inputMode="decimal" placeholder={`auto ≈ ${indicative.toFixed(1)}`} value={o} onChange={(e) => setO(e.target.value)}
+              className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-lg text-amber-300 focus:outline-none focus:border-amber-500" style={{ fontFamily: mono }} />
+            <div className="text-xs text-slate-500 mt-1">Leave blank to use Cork average × your kWp</div>
+          </div>
+        </div>
+        <button onClick={save} className="mt-6 w-full py-3 rounded-xl bg-amber-500 text-slate-900 font-semibold active:bg-amber-400">Save</button>
+      </div>
+    </div>
+  );
+}
+
+function ScenarioEditor({ scenario, tariffs, onSave, onClose }) {
+  const [s, setS] = useState(scenario);
+  const save = () => { onSave(s); onClose(); };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur flex items-end sm:items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 max-h-[85vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <div className="text-xs uppercase tracking-[0.2em] text-amber-400">Scenario</div>
+            <h3 className="text-xl mt-1" style={{ fontFamily: display, fontWeight: 600 }}>{s.name}</h3>
+          </div>
+          <button onClick={onClose} className="w-9 h-9 rounded-full bg-slate-800 flex items-center justify-center"><X className="w-4 h-4 text-slate-400" /></button>
+        </div>
+        <div className="space-y-3">
+          <ModalRow label="Panels"            value={s.panels}           onChange={v => setS({ ...s, panels: Number(v) || 0 })} />
+          <ModalRow label="W per panel"       value={s.wattsPerPanel}    onChange={v => setS({ ...s, wattsPerPanel: Number(v) || 0 })} />
+          <ModalRow label="Battery (kWh)"     value={s.batteryNameplate} onChange={v => setS({ ...s, batteryNameplate: Number(v) || 0 })} />
+          <div>
+            <label className="text-xs uppercase tracking-wider text-slate-500">Tariff</label>
+            <select value={s.tariffId} onChange={(e) => setS({ ...s, tariffId: e.target.value })}
+              className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:border-amber-500">
+              {tariffs.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs uppercase tracking-wider text-slate-500">Strategy</label>
+            <div className="mt-1 grid grid-cols-2 gap-2">
+              <button onClick={() => setS({ ...s, strategy: 'self-consumption' })}
+                className={`py-3 rounded-xl text-sm font-medium ${s.strategy === 'self-consumption' ? 'bg-amber-500 text-slate-900' : 'bg-slate-800 text-slate-300'}`}>Self-consume</button>
+              <button onClick={() => setS({ ...s, strategy: 'arbitrage' })}
+                className={`py-3 rounded-xl text-sm font-medium ${s.strategy === 'arbitrage' ? 'bg-amber-500 text-slate-900' : 'bg-slate-800 text-slate-300'}`}>Arbitrage</button>
+            </div>
+          </div>
+          {s.strategy === 'self-consumption' && (
+            <Toggle label="Top up battery from night rate" value={s.gridChargeAtNight} onChange={(v) => setS({ ...s, gridChargeAtNight: v })} />
+          )}
+        </div>
+        <button onClick={save} className="mt-6 w-full py-3 rounded-xl bg-amber-500 text-slate-900 font-semibold active:bg-amber-400">Save Scenario</button>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children, Icon }) {
+  return (
+    <div className="rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
+      <div className="flex items-center gap-2 mb-4">
+        {Icon && <Icon className="w-4 h-4 text-amber-400" />}
+        <h3 className="text-base" style={{ fontFamily: display, fontWeight: 600 }}>{title}</h3>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Stat({ label, value, small }) {
+  return (
+    <div className="rounded-xl bg-slate-900/60 border border-slate-800 p-3">
+      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+      <div className={`mt-1 ${small ? 'text-sm' : 'text-base'} font-semibold text-slate-100`} style={{ fontFamily: mono }}>{value}</div>
+    </div>
+  );
+}
+
+function FlowBar({ label, value, max, color }) {
+  const pctW = max > 0 ? Math.min(100, (value / max) * 100) : 0;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-xs mb-1">
+        <span className="text-slate-400">{label}</span>
+        <span className="text-slate-200 font-medium" style={{ fontFamily: mono }}>{kwh(value)}</span>
+      </div>
+      <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+        <div className={`h-full ${color} transition-all`} style={{ width: `${pctW}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function RatePill({ label, value, color }) {
+  return (
+    <div className="rounded-xl bg-slate-800/50 py-2 px-2">
+      <div className="text-[10px] uppercase tracking-wider text-slate-500">{label}</div>
+      <div className={`mt-0.5 text-base font-semibold ${color}`} style={{ fontFamily: mono }}>
+        {value.toFixed(1)}<span className="text-xs">c</span>
+      </div>
+    </div>
+  );
+}
+
+function NumberRow({ label, value, onChange, suffix, step = 1 }) {
+  return (
+    <div className="flex items-center justify-between py-2 border-b border-slate-800/60 last:border-b-0">
+      <div className="text-sm text-slate-300">{label}</div>
+      <div className="flex items-center gap-2">
+        <input type="number" inputMode="decimal" step={step} value={value}
+          onChange={(e) => onChange(Number(e.target.value) || 0)}
+          className="w-20 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-right text-amber-300 text-sm focus:outline-none focus:border-amber-500"
+          style={{ fontFamily: mono }} />
+        {suffix && <div className="text-xs text-slate-500 w-6">{suffix}</div>}
+      </div>
+    </div>
+  );
+}
+
+function Readout({ label, value }) {
+  return (
+    <div className="mt-3 pt-3 border-t border-slate-800 flex justify-between items-baseline">
+      <div className="text-xs uppercase tracking-wider text-slate-500">{label}</div>
+      <div className="text-lg font-semibold text-emerald-300" style={{ fontFamily: mono }}>{value}</div>
+    </div>
+  );
+}
+
+function Toggle({ label, value, onChange }) {
+  return (
+    <button onClick={() => onChange(!value)} className="mt-3 w-full flex items-center justify-between p-3 rounded-xl bg-slate-800/40 active:bg-slate-800/70 transition-colors">
+      <div className="text-sm text-slate-300">{label}</div>
+      <div className={`relative w-10 h-6 rounded-full transition-colors ${value ? 'bg-amber-500' : 'bg-slate-700'}`}>
+        <div className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform ${value ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+      </div>
+    </button>
+  );
+}
+
+function StrategyButton({ active, onClick, title, desc }) {
+  return (
+    <button onClick={onClick} className={`p-3 rounded-xl text-left transition-colors ${active ? 'bg-amber-500 text-slate-900' : 'bg-slate-800/60 text-slate-300'}`}>
+      <div className="font-semibold text-sm">{title}</div>
+      <div className={`text-xs mt-0.5 ${active ? 'text-slate-700' : 'text-slate-500'}`}>{desc}</div>
+    </button>
+  );
+}
+
+function TariffEditor({ tariff, onSave, onCancel, onDelete }) {
+  const [t, setT] = useState(tariff);
+  return (
+    <div className="p-3 space-y-2">
+      <input type="text" value={t.name} onChange={(e) => setT({ ...t, name: e.target.value })}
+        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-amber-500" />
+      <div className="grid grid-cols-3 gap-2">
+        <MiniInput label="Day c/kWh"   value={t.day}      onChange={v => setT({ ...t, day: Number(v) || 0 })} />
+        <MiniInput label="Night c/kWh" value={t.night}    onChange={v => setT({ ...t, night: Number(v) || 0 })} />
+        <MiniInput label="EV c/kWh"    value={t.ev ?? t.night} onChange={v => setT({ ...t, ev: Number(v) || 0 })} />
+        <MiniInput label="FIT c/kWh"   value={t.fit}      onChange={v => setT({ ...t, fit: Number(v) || 0 })} />
+        <MiniInput label="Standing €"  value={t.standing} onChange={v => setT({ ...t, standing: Number(v) || 0 })} />
+      </div>
+      <div className="text-[10px] text-slate-500 italic">EV rate = the 3-hour cheap window, usually 2am–5am</div>
+      <div className="flex gap-2 pt-2">
+        <button onClick={() => onSave(t)} className="flex-1 py-2 rounded-lg bg-amber-500 text-slate-900 text-sm font-semibold active:bg-amber-400 flex items-center justify-center gap-1">
+          <Check className="w-3.5 h-3.5" /> Save
+        </button>
+        <button onClick={onCancel} className="flex-1 py-2 rounded-lg bg-slate-800 text-slate-300 text-sm">Cancel</button>
+        {onDelete && (
+          <button onClick={onDelete} className="px-3 py-2 rounded-lg bg-rose-500/20 text-rose-300">
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MiniInput({ label, value, onChange }) {
+  return (
+    <div>
+      <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">{label}</div>
+      <input type="number" inputMode="decimal" step="0.01" value={value} onChange={(e) => onChange(e.target.value)}
+        className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-amber-300 text-sm focus:outline-none focus:border-amber-500"
+        style={{ fontFamily: mono }} />
+    </div>
+  );
+}
+
+function ModalRow({ label, value, onChange }) {
+  return (
+    <div>
+      <label className="text-xs uppercase tracking-wider text-slate-500">{label}</label>
+      <input type="number" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)}
+        className="mt-1 w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-amber-300 focus:outline-none focus:border-amber-500"
+        style={{ fontFamily: mono }} />
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
